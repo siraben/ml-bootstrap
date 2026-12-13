@@ -90,7 +90,13 @@
           touch "$out"
         '';
       in {
-        packages = { default = ccc; inherit ccc tinycc; };
+        packages = { default = ccc; inherit ccc tinycc; } // lib.optionalAttrs amd64 {
+          unkernel-demo = pkgs.callPackage ./nix/unkernel-demo.nix {
+            inherit stage0 ccc mesLibc;
+            tinyccSrc = tinycc.src;
+            binutils = pkgs.pkgsCross.aarch64-multiplatform.buildPackages.binutils;
+          };
+        };
         checks = { inherit check; } // lib.optionalAttrs amd64 {
           inherit tinycc selfhost;
           i386 = smoke "i386";
