@@ -1,0 +1,57 @@
+name: Browser demo
+
+on:
+  pull_request:
+  push:
+    branches: [master, demo/unkernel]
+  workflow_dispatch:
+    inputs:
+      stage0:
+        description: Also test the full hex0 bootstrap
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: cachix/install-nix-action@v31.11.3
+        env:
+          CURL_HOME: ${{ github.workspace }}/.github/nix-install
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - run: nix build -L .#unkernel-demo
+      - name: Check TinyCC in Chromium
+        env:
+          FROM_SEED: ${{ inputs.stage0 }}
+        run: |
+          PLAYWRIGHT_CORE=$(nix build --inputs-from . --no-link --print-out-paths nixpkgs#playwright-driver)
+          CHROMIUM=$(command -v google-chrome)
+          export PLAYWRIGHT_CORE CHROMIUM
+          export DEMO_URL=http://127.0.0.1:18471/
+          python3 -m http.server 18471 --bind 127.0.0.1 --directory result &
+          trap 'kill $!' EXIT
+          node demo/unkernel/test.cjs
+          if [ "$FROM_SEED" = true ]; then node demo/unkernel/test.cjs --stage0; fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: result
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: demo
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
