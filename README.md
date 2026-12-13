@@ -41,6 +41,12 @@ Nix, shell tools and the host environment still participate in the build.
    stages and both [CCC frontends](ccc/cc/PORTING.md). The C compiler emits
    textual HCCIR for the vendored [`hcc-m1` backend](hcc/cbits/hcc_m1.c).
 
+## Browser demo
+
+[Run TinyCC in an AArch64 unkernel terminal](demo/unkernel/README.md).
+Start from a CCC-built TinyCC checkpoint or build the full ML ladder from
+hex0. Both routes compare TinyCC stages 3 and 4 and run a compiled C program.
+
 ## Bootstrap nixpkgs through ML
 
 On x86_64 Linux, `mlPkgs` is a separate import of the pinned nixpkgs. It
