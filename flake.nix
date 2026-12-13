@@ -105,6 +105,15 @@
             tinyccM1 = tinyccBuild true;
           };
           tests.ccc = { inherit check; } // lib.optionalAttrs amd64 { inherit selfhost; };
+        } // lib.optionalAttrs amd64 {
+          mlPkgs = import ./nix/ml-pkgs.nix { nixpkgs = nixpkgs.outPath; inherit system; };
         };
-      });
+      }) // {
+        # Expose a separately bootstrapped package set; a normal overlay
+        # cannot change the stdenv that was used to construct its own pkgs.
+        overlays.default = _: prev:
+          prev.lib.optionalAttrs (prev.stdenv.hostPlatform.system == "x86_64-linux") {
+            inherit (self.legacyPackages.x86_64-linux) mlPkgs;
+          };
+      };
 }
