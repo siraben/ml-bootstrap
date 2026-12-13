@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31.11.3
+        env:
+          CURL_HOME: ${{ github.workspace }}/.github/nix-install
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the M2 toolchain
+        shell: bash
+        run: |
+          nix build --print-build-logs 2>&1 | tee "$RUNNER_TEMP/compiler.log"
+          awk -F 'bootstrap: ' '/bootstrap: .*: [0-9]+s$/ {
+            if (!n++) print "### ML bootstrap (" ENVIRON["RUNNER_ARCH"] ")\n\n| Stage | Time |\n|---|---:|"
+            split($2, stage, ": ")
+            print "| " stage[1] " | " stage[2] " |"
+          }' "$RUNNER_TEMP/compiler.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check compiler and bootstrap targets
+        run: nix flake check --print-build-logs --keep-going
+      - name: Build the nixpkgs handoff and check compiler provenance
+        if: runner.arch == 'X64'
+        run: |
+          nix build -L .#mlPkgs.minimal-bootstrap.tinycc-mes.compiler -o result-tcc
+          ./result-tcc/bin/tcc -dumpversion
+          nix-store -qR "$(nix eval --raw .#mlPkgs.vim.drvPath)" > graph
+          grep -Fx "$(nix eval --raw .#mlPkgs.minimal-bootstrap.gcc46.drvPath)" graph
+          grep -F -- '-ml-bootstrap-ccc.drv' graph
+          if grep -E '/[a-z0-9]{32}-(mes-[0-9.]+|tinycc-bootstrappable-unstable-.*)\.drv$' graph; then
+            echo 'Unexpected stock bootstrap compiler in the Vim build graph' >&2
+            exit 1
+          fi
+      - name: Check scripts, formatting and host OCaml
+        if: runner.arch == 'X64'
+        run: |
+          sh tests/bootstrap-tools.sh
+          sh tests/prepare-mes-libc.sh
+          nix shell --inputs-from . nixpkgs#clang-tools -c sh scripts/check-c-format.sh
+          nix shell --inputs-from . nixpkgs#ocaml -c sh ccc/tests/crosscheck.sh
