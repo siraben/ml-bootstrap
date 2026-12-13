@@ -166,6 +166,9 @@ build_tcc() {
 #define ONE_SOURCE 1
 #define CONFIG_TCC_SEMLOCK 0
 EOF
+  if [ "$hcc_target" = aarch64 ]; then
+    echo '#define CONFIG_TCC_BACKTRACE 0' >> config.h
+  fi
 
   msg "hcpp tcc.c"
   hcpp -I . -I "$tcc_include_src" -I "$mes_libc/include" -D__linux__=1 tcc.c > tcc-expanded.c
@@ -194,7 +197,13 @@ EOF
     --output tcc
   chmod 555 tcc
 
-  test "$(./tcc -dumpversion)" = '0.9.28-unstable-2025-12-03'
+  # A cross-built checkpoint must pass the same version check under QEMU.
+  if [ -n "${TCC_RUNNER:-}" ]; then
+    version=$("$TCC_RUNNER" ./tcc -dumpversion)
+  else
+    version=$(./tcc -dumpversion)
+  fi
+  test "$version" = '0.9.28-unstable-2025-12-03'
   cp tcc "$bin_dir/tcc-hcc-stage1"
   if [ "$selfhost" != 1 ]; then
     cp tcc "$bin_dir/tcc"
